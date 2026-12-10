@@ -140,7 +140,7 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 
 ## 七、人数与明细
 
-- `event_level`：报名/签到人数即表内声明值，原样写入；签到大于报名记 `COUNT_MISMATCH` 警告。
+- `event_level`：报名/签到人数即表内声明值，原样写入；无参与明细，因此只做同一行两个声明数的内部一致性校验：签到大于报名记 `COUNT_MISMATCH`（行级）。
 - `attendee_level`：**不取声明值**。报名人数 = 该场非取消状态行数（已签到+已报名+缺席，`cancelled` 不计），
   签到人数 = 已签到条数；计算结果写回 `event.registered_count/attended_count`。
   声明值与计算结果不一致时另记 `COUNT_MISMATCH`（批次级，`row_number` 为空），声明值只用于对比。
@@ -160,7 +160,7 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 | `COUNT_INVALID` | warning | 人数不是整数 | 落 `NULL` |
 | `STATUS_UNKNOWN` | warning | 参与状态无法识别 | 按「已报名」 |
 | `ATTENDEE_UNMATCHED` | warning | 手机与姓名+企业都未命中 | 访客导入，不建联系人 |
-| `COUNT_MISMATCH` | warning | 声明人数与明细不一致 | 告警；参与人形态写回明细计算值，场次形态保留声明值 |
+| `COUNT_MISMATCH` | warning | 场次形态：签到>报名；参与人形态：声明人数≠去重明细 | 告警；参与人形态写回明细计算值，场次形态保留声明值 |
 
 错误行不阻断整批：批次仍 `committed`，问题写入 `import_issue`，`error_count/warning_count` 汇总。
 
@@ -170,7 +170,8 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 
 - `contacts.json`：24 位联系人（含企业、手机），导入前种子；
 - `event_level.csv`：12 行 → 12 场；第 8 个数据行「论坛」触发 `ENUM_UNKNOWN`，第 11 个数据行 35/36 触发 `COUNT_MISMATCH`；
-- `attendee_level.csv`：36 行 → 9 场 / 27 条明细；9 行重复行并入（`merged_rows=9`），4 行未匹配（3 位访客），
+- `attendee_level.csv`：36 行 → 9 场 / 27 条明细；9 行重复行并入（`merged_rows=9`），4 行未匹配 → 3 个访客键
+  （2 位自然人：邵岚跨两场 2 键，陈默同场 2 行合并 1 键），
   会员社交夜声明 4 人、非取消明细 3 人，触发 `COUNT_MISMATCH` 且落库 `registered_count=3`；
 - `expected_event_level.json` / `expected_attendee_level.json`：逐场、逐人、逐问题的预期答案，
   `tests/test_expected.py` 直接比对。
