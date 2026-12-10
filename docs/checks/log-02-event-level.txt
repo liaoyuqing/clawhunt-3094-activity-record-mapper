@@ -1,5 +1,5 @@
 schema=import3094_verify seeded_contacts=24
-run=1 {"batch_id": "232ac8b6-200e-4598-ae56-94df5e26caf3", "shape": "event_level", "status": "committed", "rows": 12, "events": 12, "events_created": 12, "events_updated": 0, "attendance": 0, "attendance_created": 0, "attendance_updated": 0, "merged_rows": 0, "errors": 0, "warnings": 2, "issues_by_code": {"ENUM_UNKNOWN": 1, "COUNT_MISMATCH": 1}}
+run=1 {"batch_id": "157c4071-83b3-4816-802a-f2fa88ac2225", "shape": "event_level", "status": "committed", "rows": 12, "events": 12, "events_created": 12, "events_updated": 0, "attendance": 0, "attendance_created": 0, "attendance_updated": 0, "merged_rows": 0, "errors": 0, "warnings": 2, "issues_by_code": {"ENUM_UNKNOWN": 1, "COUNT_MISMATCH": 1}}
 contacts=24 events=12 attendance=0
 title | date | start-end | all_day | type/format/host | registered/attended
 会员专属沙龙：AI 与产业升级 | 2026-03-05 | 14:00-16:00 | false | salon/offline/self | 30/27

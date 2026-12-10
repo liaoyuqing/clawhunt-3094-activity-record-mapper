@@ -153,8 +153,49 @@ def recompute_counts(statuses: Iterable[str]) -> tuple[int, int]:
     return registered, attended
 
 
+def merge_status(current: str, candidate: str) -> str:
+    """Pure merge rule: attended > registered > absent > cancelled."""
+
+    return highest_status(current, candidate)
+
+
+def recount(statuses: Iterable[str]) -> tuple[int, int]:
+    """Pure count rule for attendee detail rows: (registered, attended)."""
+
+    return recompute_counts(statuses)
+
+
 def count_mismatch(declared: int | None, actual: int) -> bool:
     return declared is not None and declared != actual
+
+
+NEW_MATCH = "new"
+
+
+def resolve_contact(
+    candidates: Sequence[Contact],
+    phone: str | None,
+    name: str,
+    company: str,
+) -> tuple[Contact | None, str]:
+    """Pure contact resolution over candidate rows.
+
+    Returns phone or name_company when a non-deleted candidate matches, else
+    (None, "new"). A new result means the caller records a guest attendance
+    row and must not create a contact row.
+    """
+
+    available = [c for c in candidates if getattr(c, "deleted_at", None) is None]
+    if phone:
+        for contact in available:
+            if contact.phone_normalized == phone:
+                return contact, MatchMethod.PHONE.value
+    key = match_key(name, company)
+    if key:
+        for contact in available:
+            if contact.match_key == key:
+                return contact, MatchMethod.NAME_COMPANY.value
+    return None, NEW_MATCH
 
 
 def guest_person_key(name: str, company: str, phone: str | None) -> str:
@@ -498,7 +539,7 @@ class EventRecordMapper:
                 attendance.merged_count += 1
             else:
                 self._stats.attendance_updated += 1  # type: ignore[union-attr]
-            attendance.status = _highest_status(attendance.status, status)
+            attendance.status = merge_status(attendance.status, status)
             attendance.match_method = method or attendance.match_method
             attendance.contact_id = contact_id or attendance.contact_id
             attendance.guest_name = attendance.guest_name or guest_name
@@ -731,7 +772,7 @@ class EventRecordMapper:
                     EventAttendance.deleted_at.is_(None),
                 )
             ).all()
-            actual_registered, actual_attended = recompute_counts(statuses)
+            actual_registered, actual_attended = recount(statuses)
             if count_mismatch(declared_registered, actual_registered):
                 self._issue(
                     batch,

@@ -30,7 +30,7 @@
 | `migrations/` | Alembic 迁移；建表 DDL 的唯一来源 |
 | `fixtures/event_record/` | 两形态虚构样例、联系人种子、预期答案 JSON |
 | `tests/` | pytest：形态、时间、匹配、合并、幂等、预检、答案比对 |
-| `tests/unit/` | 不连库的纯逻辑测试（时间/文本/列别名/状态/人数/schema 名） |
+| `tests/unit/` | 不连库的纯逻辑测试（形态/时间/文本/列别名/匹配/合并/人数/schema 名） |
 | `docs/checks/` | 测试、导入、离线与编译的真实输出记录 |
 
 ## 快速开始
@@ -184,12 +184,25 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 | AC3 未匹配转访客且联系人行数不变 | `mapper._match_contact` / `_import_attendee` | `tests/test_attendee.py`、`log-03`（contacts=24） |
 | AC4 同人同场合并并保留已签到 | `mapper._upsert_attendance` + 状态优先级 | `tests/test_merge.py`、`tests/test_expected.py` |
 
+离线复核（不连库，`pytest -m "not db"` 共 92 passed / 41 deselected）：
+
+| 验收 | 离线用例 | 条数 |
+| --- | --- | --- |
+| AC1 | `tests/unit/test_pure_shape.py` | 3 |
+| AC2 | `tests/test_timeparse.py` 23 + `tests/unit/test_pure_timeparse.py` 16 | 39 |
+| AC3 | `tests/unit/test_pure_match.py` | 5 |
+| AC4 | `tests/unit/test_pure_merge.py` | 10 |
+
+AC3/AC4 的真实落库行为另由库测试复核：先
+`python scripts/setup_test_schema.py --schema <name> --create-only`，再
+`pytest -m db`（需 `DATABASE_URL` 与 `MAPPER_TEST_SCHEMA`）。
+
 ## 十一、证据
 
 `docs/checks/`（由 `scripts/run_evidence.py` 与 `scripts/run_import.py --log` 生成）：
 
-- `log-01-pytest.txt`：`python -m pytest -q` 全量结果（118 passed：77 纯逻辑 + 41 库测试）；
-- `log-06-offline.txt`：`python -m pytest tests -q -m "not db"` 离线结果（77 passed, 41 deselected）；
+- `log-01-pytest.txt`：`python -m pytest -q` 全量结果（133 passed：92 纯逻辑 + 41 库测试）；
+- `log-06-offline.txt`：`python -m pytest tests -q -m "not db"` 离线结果（92 passed, 41 deselected）；
 - `log-02-event-level.txt`：场次样例 12 行 → 12 场；
 - `log-03-attendee-level.txt`：参与人样例 36 行 → 9 场 / 27 条，contacts=24；
 - `log-04-repeat.txt`：同一文件导入两次，第二次 `events_created=0`、`attendance_created=0`、`merged_rows=0`；
