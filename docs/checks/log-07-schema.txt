@@ -1,0 +1,1 @@
+schema=import3094_verify present=True tables=6 mode=create-only

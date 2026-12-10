@@ -1,6 +1,6 @@
-schema=import3094_d444ed91 seeded_contacts=24
-run=1 {"batch_id": "e057126c-077b-40f8-8a5e-fee62b03644f", "shape": "attendee_level", "status": "committed", "rows": 36, "events": 9, "events_created": 9, "events_updated": 27, "attendance": 27, "attendance_created": 27, "attendance_updated": 0, "merged_rows": 9, "errors": 0, "warnings": 5, "issues_by_code": {"ATTENDEE_UNMATCHED": 4, "COUNT_MISMATCH": 1}}
-run=2 {"batch_id": "7b7d8d99-3dee-41ab-9c1b-7f4482fc9853", "shape": "attendee_level", "status": "committed", "rows": 36, "events": 9, "events_created": 0, "events_updated": 36, "attendance": 27, "attendance_created": 0, "attendance_updated": 36, "merged_rows": 0, "errors": 0, "warnings": 5, "issues_by_code": {"ATTENDEE_UNMATCHED": 4, "COUNT_MISMATCH": 1}}
+schema=import3094_verify seeded_contacts=24
+run=1 {"batch_id": "e9d2af96-4220-485f-b65a-d124a2698a09", "shape": "attendee_level", "status": "committed", "rows": 36, "events": 9, "events_created": 9, "events_updated": 27, "attendance": 27, "attendance_created": 27, "attendance_updated": 0, "merged_rows": 9, "errors": 0, "warnings": 5, "issues_by_code": {"ATTENDEE_UNMATCHED": 4, "COUNT_MISMATCH": 1}}
+run=2 {"batch_id": "535dc44d-b85b-43f1-9dbc-eddc1b71abd8", "shape": "attendee_level", "status": "committed", "rows": 36, "events": 9, "events_created": 0, "events_updated": 36, "attendance": 27, "attendance_created": 0, "attendance_updated": 36, "merged_rows": 0, "errors": 0, "warnings": 5, "issues_by_code": {"ATTENDEE_UNMATCHED": 4, "COUNT_MISMATCH": 1}}
 contacts=24 events=9 attendance=27
 title | date | start-end | all_day | type/format/host | registered/attended
 会员专属沙龙：AI 与产业升级 | 2026-03-05 | 14:00-16:00 | false | salon/offline/self | 3/1
@@ -12,4 +12,4 @@ title | date | start-end | all_day | type/format/host | registered/attended
 标杆企业参访：智慧工厂 | 2026-04-16 | 09:00-11:30 | false | visit/offline/member | 3/1
 政策解读会：专精特新申报 | 2026-05-07 | 14:30-16:30 | false | lecture/offline/self | 2/1
 投融资对接会 | 2026-05-21 | 16:00-18:00 | false | roadshow/offline/partner | 3/2
-schema=import3094_d444ed91 dropped=true
+schema=import3094_verify kept=true cleanup=delete

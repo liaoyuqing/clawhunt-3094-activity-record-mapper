@@ -1,5 +1,5 @@
-schema=import3094_ce8cd741 seeded_contacts=24
-run=1 {"batch_id": "c796da68-278c-4b06-bb02-fda99cbd5abe", "shape": "event_level", "status": "committed", "rows": 12, "events": 12, "events_created": 12, "events_updated": 0, "attendance": 0, "attendance_created": 0, "attendance_updated": 0, "merged_rows": 0, "errors": 0, "warnings": 2, "issues_by_code": {"ENUM_UNKNOWN": 1, "COUNT_MISMATCH": 1}}
+schema=import3094_verify seeded_contacts=24
+run=1 {"batch_id": "232ac8b6-200e-4598-ae56-94df5e26caf3", "shape": "event_level", "status": "committed", "rows": 12, "events": 12, "events_created": 12, "events_updated": 0, "attendance": 0, "attendance_created": 0, "attendance_updated": 0, "merged_rows": 0, "errors": 0, "warnings": 2, "issues_by_code": {"ENUM_UNKNOWN": 1, "COUNT_MISMATCH": 1}}
 contacts=24 events=12 attendance=0
 title | date | start-end | all_day | type/format/host | registered/attended
 会员专属沙龙：AI 与产业升级 | 2026-03-05 | 14:00-16:00 | false | salon/offline/self | 30/27
@@ -14,4 +14,4 @@ title | date | start-end | all_day | type/format/host | registered/attended
 会员企业开放日 | 2026-05-14 | 09:00-18:00 | true | visit/hybrid/member | 90/88
 投融资对接会 | 2026-05-21 | 16:00-18:00 | false | roadshow/offline/partner | 35/36
 品牌出海工作坊 | 2026-06-04 | 13:30-16:00 | false | training/hybrid/partner | 40/33
-schema=import3094_ce8cd741 dropped=true
+schema=import3094_verify kept=true cleanup=delete

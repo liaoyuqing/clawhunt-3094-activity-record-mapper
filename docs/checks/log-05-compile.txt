@@ -1,3 +1,4 @@
 compileall app: OK
 compileall scripts: OK
 compileall tests: OK
+compileall migrations: OK

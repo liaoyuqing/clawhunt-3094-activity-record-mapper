@@ -1,12 +1,14 @@
-"""Evidence runner: import a fixture into a throwaway schema and print a summary.
+"""Evidence runner: import a fixture into a caller-provided schema.
 
 Usage (PowerShell)::
 
     $env:DATABASE_URL = "postgresql+psycopg://USER:PASSWORD@HOST:5432/DBNAME"
+    $env:MAPPER_TEST_SCHEMA = "import3094_verify"
     python scripts/run_import.py --file fixtures/event_record/event_level.csv
 
-Safety: only a schema matching ^import3094_[0-9a-f]{8}$ that this process
-created is dropped; --keep-schema leaves it behind for debugging.
+The schema is provisioned outside this script (scripts/setup_test_schema.py or
+the DBA).  The script only creates it when absent, clears rows with DELETE and
+leaves the schema in place for inspection.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,13 +31,8 @@ if str(ROOT) not in sys.path:
 from app.db import make_engine  # noqa: E402
 from app.demo import seed_reference  # noqa: E402
 from app.mapper import EventRecordMapper, record_failed_import  # noqa: E402
-from app.models import Contact, Event, EventAttendance  # noqa: E402
-from app.schema import (  # noqa: E402
-    create_schema,
-    create_tables,
-    drop_schema,
-    new_schema_name,
-)
+from app.models import Base, Contact, Event, EventAttendance  # noqa: E402
+from app.schema import create_schema, create_tables, validate_schema_name  # noqa: E402
 
 ORG_ID = uuid.UUID("6f1d6f0e-0000-4000-8000-000000003094")
 SITE_ID = uuid.UUID("6f1d6f0e-0000-4000-8000-00000000a094")
@@ -66,11 +63,16 @@ def _record_failure(session: Session, path: str, file_name: str, error: BaseExce
     return batch
 
 
+def _clear(session: Session) -> None:
+    for table in reversed(Base.metadata.sorted_tables):
+        session.execute(delete(table))
+    session.commit()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--file", required=True)
-    parser.add_argument("--schema", default=None)
-    parser.add_argument("--keep-schema", action="store_true")
+    parser.add_argument("--schema", default=os.environ.get("MAPPER_TEST_SCHEMA"))
     parser.add_argument(
         "--contacts",
         default=str(ROOT / "fixtures" / "event_record" / "contacts.json"),
@@ -83,7 +85,11 @@ def main() -> int:
     if not dsn:
         print("DATABASE_URL is not set", file=sys.stderr)
         return 2
+    if not args.schema:
+        print("--schema or MAPPER_TEST_SCHEMA is required", file=sys.stderr)
+        return 2
 
+    schema = validate_schema_name(args.schema)
     lines: list[str] = []
     log_path = Path(args.log) if args.log else None
 
@@ -91,17 +97,15 @@ def main() -> int:
         print(text)
         lines.append(text)
 
-    schema = args.schema or new_schema_name()
     admin = make_engine(dsn)
     engine = None
-    created = False
     exit_code = 0
     try:
         create_schema(admin, schema)
-        created = True
         engine = make_engine(dsn, schema=schema)
         create_tables(engine)
         with Session(engine) as session:
+            _clear(session)
             seeded = seed_reference(
                 session,
                 org_id=ORG_ID,
@@ -154,16 +158,7 @@ def main() -> int:
     finally:
         if engine is not None:
             engine.dispose()
-        if created:
-            if args.keep_schema:
-                emit(f"schema={schema} dropped=false kept_for_debugging=true")
-            else:
-                try:
-                    drop_schema(admin, schema)
-                    emit(f"schema={schema} dropped=true")
-                except Exception as exc:
-                    emit(f"schema={schema} dropped=false error={exc}")
-                    exit_code = exit_code or 1
+        emit(f"schema={schema} kept=true cleanup=delete")
         admin.dispose()
         if log_path is not None:
             log_path.parent.mkdir(parents=True, exist_ok=True)

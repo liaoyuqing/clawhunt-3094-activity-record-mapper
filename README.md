@@ -20,15 +20,17 @@
 | `app/text.py` | 全半角折叠、繁转简、标题/姓名/企业/手机规范化 |
 | `app/mapper.py` | 导入主编排：识别、解析、匹配、合并、问题记录 |
 | `app/models.py` | `contact` / `member_roster_batch` / `import_batch` / `import_issue` / `event` / `event_attendance` |
-| `app/schema.py` | 一次性 schema 的命名守卫、创建、归属校验与安全删除 |
+| `app/schema.py` | schema 名校验与幂等创建（不含任何删除操作） |
 | `app/db.py` | 从环境变量建 Engine，可按 schema 固定 search_path |
 | `app/demo.py` | 虚构联系人 + 已提交名册的种子数据 |
 | `app/cli.py` | `python -m app.cli import --file ...` |
-| `scripts/run_import.py` | 一次性 schema 内跑一遍导入，打印统计与场次清单 |
+| `scripts/setup_test_schema.py` | 幂等创建测试 schema 与表（无删除子命令） |
+| `scripts/run_import.py` | 在固定 schema 内跑一遍导入，打印统计与场次清单 |
 | `scripts/run_evidence.py` | 重新生成 `docs/checks/` 下的测试与编译记录 |
+| `migrations/` | Alembic 迁移；建表 DDL 的唯一来源 |
 | `fixtures/event_record/` | 两形态虚构样例、联系人种子、预期答案 JSON |
 | `tests/` | pytest：形态、时间、匹配、合并、幂等、预检、答案比对 |
-| `tests/unit/` | 不连库的纯逻辑测试（时间/文本/列别名/状态/人数/schema 命名） |
+| `tests/unit/` | 不连库的纯逻辑测试（时间/文本/列别名/状态/人数/schema 名） |
 | `docs/checks/` | 测试、导入、离线与编译的真实输出记录 |
 
 ## 快速开始
@@ -36,6 +38,9 @@
 ```powershell
 python -m pip install -r requirements.txt
 # 把 DATABASE_URL 设为平台库连接串（只放环境变量，口令按 URL 编码）
+$env:MAPPER_TEST_SCHEMA = "import3094_verify"
+python scripts/setup_test_schema.py --schema import3094_verify --create-only
+python -m alembic upgrade head
 python scripts/run_import.py --file fixtures/event_record/event_level.csv
 python scripts/run_import.py --file fixtures/event_record/attendee_level.csv --repeat 2
 python -m pytest -q
@@ -43,19 +48,17 @@ python -m pytest -q
 python -m pytest tests -q -m "not db"
 ```
 
-`run_import.py` 会建一个前缀为 `IMPORT_SCHEMA_PREFIX`（默认 `import3094_`）的一次性 schema，导入、统计、打印清单后
-`DROP SCHEMA`（先按依赖逆序显式删表，RESTRICT 兜底）；加 `--keep-schema` 可保留现场排查，`--repeat N` 可观察重复导入。
-生产环境把 `DATABASE_URL` 指向平台库，并让 `EventRecordMapper` 在业务事务里运行即可
-（它只 `flush`，不 `commit`）。
+测试使用调用方预先提供的固定 schema（`MAPPER_TEST_SCHEMA`）。`setup_test_schema.py` 只做
+`CREATE SCHEMA IF NOT EXISTS` 与建表，`run_evidence.py` 随后执行 `alembic upgrade head`
+（连接固定 `search_path`），`conftest.py` 也先升级到 head 再跑用例。每个用例结束按
+`Base.metadata.sorted_tables` 逆序 `DELETE FROM` 清行，不删表、不删 schema。
+**schema 的删除由 DBA 手工执行，本工具不做破坏性操作。**
 
-前缀先经 `validate_schema_prefix()` 校验（字母开头、字母/数字/下划线、≤41 字符），
-一次性 schema 只接受 `<前缀><8 位 hex>` 且必须由本进程创建；删除前会查
-`pg_namespace` 确认 owner 是当前用户，并调用 `external_dependents()` 扫 `pg_depend`：
-只要别的 schema 有外键、视图等对象依赖本 schema 中的表，就抛 `SchemaSafetyError` 拒绝
-DROP，避免级联删除外部对象。确认无外部依赖后才按依赖逆序删表并 `DROP SCHEMA`（RESTRICT）。导入异常时
-runner 先回滚业务事务，
-再在独立事务里写一条 `status=failed` 的批次（含 `error_message`），不会半提交；
-默认清理现场，`--keep-schema` 可保留 schema 排障。
+`run_import.py` 复用同一固定 schema：幂等建 schema/表、`DELETE` 清空业务表后落种子，
+导入、统计并打印清单，结束时保留 schema 供检查；`--repeat N` 可观察重复导入。
+生产环境把 `DATABASE_URL` 指向平台库，并让 `EventRecordMapper` 在业务事务里运行即可
+（它只 `flush`，不 `commit`）。导入异常时 runner 先回滚业务事务，再在独立事务里写一条
+`status=failed` 的批次（含 `error_message`），不会半提交。
 
 ## 一、形态识别
 
@@ -167,7 +170,7 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 
 - `contacts.json`：24 位联系人（含企业、手机），导入前种子；
 - `event_level.csv`：12 行 → 12 场；第 8 个数据行「论坛」触发 `ENUM_UNKNOWN`，第 11 个数据行 35/36 触发 `COUNT_MISMATCH`；
-- `attendee_level.csv`：36 行 → 9 场 / 27 条明细；9 组重复行合并（`merged_rows=9`），4 行未匹配（3 位访客），
+- `attendee_level.csv`：36 行 → 9 场 / 27 条明细；9 行重复行并入（`merged_rows=9`），4 行未匹配（3 位访客），
   会员社交夜声明 4 人、非取消明细 3 人，触发 `COUNT_MISMATCH` 且落库 `registered_count=3`；
 - `expected_event_level.json` / `expected_attendee_level.json`：逐场、逐人、逐问题的预期答案，
   `tests/test_expected.py` 直接比对。
@@ -185,14 +188,17 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 
 `docs/checks/`（由 `scripts/run_evidence.py` 与 `scripts/run_import.py --log` 生成）：
 
-- `log-01-pytest.txt`：`python -m pytest -q` 全量结果（129 passed：82 纯逻辑 + 47 库测试）；
-- `log-06-offline.txt`：`python -m pytest tests -q -m "not db"` 离线结果（82 passed, 47 deselected）；
+- `log-01-pytest.txt`：`python -m pytest -q` 全量结果（118 passed：77 纯逻辑 + 41 库测试）；
+- `log-06-offline.txt`：`python -m pytest tests -q -m "not db"` 离线结果（77 passed, 41 deselected）；
 - `log-02-event-level.txt`：场次样例 12 行 → 12 场；
 - `log-03-attendee-level.txt`：参与人样例 36 行 → 9 场 / 27 条，contacts=24；
 - `log-04-repeat.txt`：同一文件导入两次，第二次 `events_created=0`、`attendance_created=0`、`merged_rows=0`；
 - `log-05-compile.txt`：`compileall` 通过。
+- `log-07-schema.txt`：固定 schema 的幂等创建；
+- `log-08-alembic.txt`：`alembic upgrade head`。
 
-库测试运行在独立的一次性 schema 中，结束后按依赖逆序删表再 `DROP SCHEMA`（RESTRICT），不触碰 `public`。
+库测试运行在调用方提供的固定 schema 中，结束后只用 `DELETE` 清行，schema 保留；
+测试拒绝 `public`、`pg_*` 等系统/保留名。
 纯逻辑测试不读 `DATABASE_URL`，在完全没有数据库的机器上也能跑。
 
 ## 十二、边界与取舍
