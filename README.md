@@ -48,8 +48,11 @@ python -m pytest tests -q -m "not db"
 生产环境把 `DATABASE_URL` 指向平台库，并让 `EventRecordMapper` 在业务事务里运行即可
 （它只 `flush`，不 `commit`）。
 
-一次性 schema 只接受 `^import3094_[0-9a-f]{8}$` 且必须由本进程创建；删除前还会查
-`pg_namespace` 确认 owner 是当前用户，否则拒绝 DROP。导入异常时 runner 先回滚业务事务，
+一次性 schema 只接受 `^import3094_[0-9a-f]{8}$` 且必须由本进程创建；删除前会查
+`pg_namespace` 确认 owner 是当前用户，并调用 `external_dependents()` 扫 `pg_depend`：
+只要别的 schema 有外键、视图等对象依赖本 schema 中的表，就抛 `SchemaSafetyError` 拒绝
+DROP，避免 `DROP ... CASCADE` 删掉外部对象。确认无外部依赖后才执行删除。导入异常时
+runner 先回滚业务事务，
 再在独立事务里写一条 `status=failed` 的批次（含 `error_message`），不会半提交；
 默认清理现场，`--keep-schema` 可保留 schema 排障。
 
@@ -179,8 +182,8 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 
 `docs/checks/`（由 `scripts/run_evidence.py` 与 `scripts/run_import.py --log` 生成）：
 
-- `log-01-pytest.txt`：`python -m pytest -q` 全量结果（118 passed：52 纯逻辑 + 66 库测试）；
-- `log-06-offline.txt`：`python -m pytest tests -q -m "not db"` 离线结果（52 passed, 66 deselected）；
+- `log-01-pytest.txt`：`python -m pytest -q` 全量结果（119 passed：52 纯逻辑 + 67 库测试）；
+- `log-06-offline.txt`：`python -m pytest tests -q -m "not db"` 离线结果（52 passed, 67 deselected）；
 - `log-02-event-level.txt`：场次样例 12 行 → 12 场；
 - `log-03-attendee-level.txt`：参与人样例 36 行 → 9 场 / 27 条，contacts=24；
 - `log-04-repeat.txt`：同一文件导入两次，第二次 `events_created=0`、`attendance_created=0`、`merged_rows=0`；

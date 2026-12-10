@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import os
+import uuid
+
 import pytest
 
 pytestmark = pytest.mark.db
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
+from app.db import make_engine
 from app.mapper import EventRecordMapper, record_failed_import
 from app.models import Event, EventAttendance, ImportBatch
 from app.schema import (
     SchemaSafetyError,
     create_schema,
     drop_schema,
+    external_dependents,
     new_schema_name,
     schema_owner,
 )
@@ -37,6 +42,38 @@ def test_created_schema_can_be_dropped_and_disappears(engine):
     assert schema_owner(engine, name) is not None
     drop_schema(engine, name)
     assert schema_owner(engine, name) is None
+
+
+def test_drop_refused_when_external_schema_depends_on_it(engine):
+    with engine.connect() as connection:
+        target = connection.scalar(text("SELECT current_schema()"))
+    probe = "probe3094_" + uuid.uuid4().hex[:8]
+    admin = make_engine(os.environ["DATABASE_URL"])
+    try:
+        with admin.begin() as connection:
+            connection.execute(text(f'CREATE SCHEMA "{probe}"'))
+            connection.execute(
+                text(
+                    f'CREATE TABLE "{probe}".probe_fk ('
+                    "id integer PRIMARY KEY, "
+                    f"event_id uuid REFERENCES \"{target}\".event(id))"
+                )
+            )
+        deps = external_dependents(engine, target)
+        assert any(
+            d.dependent_schema == probe
+            and d.dependent_relation == "probe_fk"
+            and d.referenced_relation == "event"
+            for d in deps
+        )
+        with pytest.raises(SchemaSafetyError, match="external dependents"):
+            drop_schema(engine, target)
+        assert schema_owner(engine, target) is not None
+    finally:
+        with admin.begin() as connection:
+            connection.execute(text(f'DROP SCHEMA IF EXISTS "{probe}" CASCADE'))
+        admin.dispose()
+    assert external_dependents(engine, target) == []
 
 
 def test_failed_import_rolls_back_all_rows_and_records_error(session, monkeypatch):
