@@ -76,6 +76,27 @@ def test_drop_refused_when_external_schema_depends_on_it(engine):
     assert external_dependents(engine, target) == []
 
 
+def test_custom_prefix_can_create_and_drop(engine, monkeypatch):
+    import re
+
+    import app.schema as schema_module
+
+    monkeypatch.setattr(schema_module, "SCHEMA_PREFIX", "probe3094_")
+    monkeypatch.setattr(
+        schema_module, "SCHEMA_RE", re.compile(r"^probe3094_[0-9a-f]{8}$")
+    )
+    name = schema_module.new_schema_name()
+    assert name.startswith("probe3094_")
+    schema_module.create_schema(engine, name)
+    try:
+        assert schema_module.schema_owner(engine, name) is not None
+    finally:
+        schema_module.drop_schema(engine, name)
+    assert schema_module.schema_owner(engine, name) is None
+    with pytest.raises(SchemaSafetyError):
+        schema_module.validate_schema_name("import3094_deadbeef")
+
+
 def test_failed_import_rolls_back_all_rows_and_records_error(session, monkeypatch):
     mapper = EventRecordMapper(session, org_id=ORG_ID, site_id=SITE_ID)
 

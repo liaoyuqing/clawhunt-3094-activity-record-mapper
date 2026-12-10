@@ -58,3 +58,17 @@ def test_invalid_time_is_rejected(raw):
 def test_pm_prefix_inherits_to_end_when_absent():
     assert parse_time_window("下午2点到4点").ends.strftime("%H:%M") == "16:00"
     assert parse_time_window("晚上7点到9点").ends.strftime("%H:%M") == "21:00"
+
+
+def test_end_prefix_inheritance_three_cases():
+    cases = [
+        ("下午2点到4点", "14:00", "16:00"),
+        ("晚上7点到9点半", "19:00", "21:30"),
+        ("上午9点-11点半", "09:00", "11:30"),
+    ]
+    for raw, want_start, want_end in cases:
+        window = parse_time_window(raw)
+        assert (window.starts.strftime("%H:%M"), window.ends.strftime("%H:%M")) == (
+            want_start,
+            want_end,
+        )

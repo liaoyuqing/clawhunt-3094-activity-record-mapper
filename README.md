@@ -43,12 +43,13 @@ python -m pytest -q
 python -m pytest tests -q -m "not db"
 ```
 
-`run_import.py` 会建一个 `import3094_` 前缀的一次性 schema，导入、统计、打印清单后
+`run_import.py` 会建一个前缀为 `IMPORT_SCHEMA_PREFIX`（默认 `import3094_`）的一次性 schema，导入、统计、打印清单后
 `DROP SCHEMA ... CASCADE`；加 `--keep-schema` 可保留现场排查，`--repeat N` 可观察重复导入。
 生产环境把 `DATABASE_URL` 指向平台库，并让 `EventRecordMapper` 在业务事务里运行即可
 （它只 `flush`，不 `commit`）。
 
-一次性 schema 只接受 `^import3094_[0-9a-f]{8}$` 且必须由本进程创建；删除前会查
+前缀先经 `validate_schema_prefix()` 校验（字母开头、字母/数字/下划线、≤41 字符），
+一次性 schema 只接受 `<前缀><8 位 hex>` 且必须由本进程创建；删除前会查
 `pg_namespace` 确认 owner 是当前用户，并调用 `external_dependents()` 扫 `pg_depend`：
 只要别的 schema 有外键、视图等对象依赖本 schema 中的表，就抛 `SchemaSafetyError` 拒绝
 DROP，避免 `DROP ... CASCADE` 删掉外部对象。确认无外部依赖后才执行删除。导入异常时
@@ -105,7 +106,9 @@ runner 先回滚业务事务，
 
 - 全角冒号、波浪号、`至/到/~/～` 统一；中文数字（两点、十点、十一点半）可读；
 - 只有开始时间（如 `14:00` 或 `9点`）时按 120 分钟补结束，记 `TIME_END_INFERRED` 警告；
-- `下午/晚上/傍晚/晚` 前缀对结束时间同样生效（`下午2点到4点` → 16:00）；
+- `下午/晚上/傍晚/晚` 前缀对结束时间同样生效：`_natural_window()` 在结束段缺前缀时
+  继承开始段前缀（`下午2点到4点` → 14:00-16:00、`晚上7点到9点半` → 19:00-21:30、
+  `上午9点-11点半` → 09:00-11:30）；
 - `24:00`、结束不晚于开始、无法识别 → `TIME_RANGE_INVALID`，该行跳过；
 - 「全天」与显式区间同时出现时以显式区间为准（`全天 14:00-16:00` → 14:00-16:00）；
 - 时区固定 `Asia/Shanghai`，`starts_at/ends_at` 存带时区时间。
@@ -182,8 +185,8 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 
 `docs/checks/`（由 `scripts/run_evidence.py` 与 `scripts/run_import.py --log` 生成）：
 
-- `log-01-pytest.txt`：`python -m pytest -q` 全量结果（119 passed：52 纯逻辑 + 67 库测试）；
-- `log-06-offline.txt`：`python -m pytest tests -q -m "not db"` 离线结果（52 passed, 67 deselected）；
+- `log-01-pytest.txt`：`python -m pytest -q` 全量结果（128 passed：59 纯逻辑 + 69 库测试）；
+- `log-06-offline.txt`：`python -m pytest tests -q -m "not db"` 离线结果（59 passed, 69 deselected）；
 - `log-02-event-level.txt`：场次样例 12 行 → 12 场；
 - `log-03-attendee-level.txt`：参与人样例 36 行 → 9 场 / 27 条，contacts=24；
 - `log-04-repeat.txt`：同一文件导入两次，第二次 `events_created=0`、`attendance_created=0`、`merged_rows=0`；

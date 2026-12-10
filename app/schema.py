@@ -1,7 +1,8 @@
 """One-off schema helpers used by the tests and the evidence scripts.
 
 Safety rules:
-- a schema name must match ^import3094_[0-9a-f]{8}$;
+- the schema prefix comes from IMPORT_SCHEMA_PREFIX (default import3094_) and
+  is validated; names must match <prefix><8 hex chars>;
 - only schemas created by this process are dropped;
 - before DROP we verify that pg_namespace says the owner is the current user;
 - before DROP we also refuse when objects in other schemas depend on objects in
@@ -11,6 +12,7 @@ Safety rules:
 
 from __future__ import annotations
 
+import os
 import re
 import uuid
 from dataclasses import dataclass
@@ -20,12 +22,28 @@ from sqlalchemy.engine import Engine
 
 from .models import Base
 
-SCHEMA_RE = re.compile(r"^import3094_[0-9a-f]{8}$")
-_OWNED: set[str] = set()
-
-
 class SchemaSafetyError(RuntimeError):
     """Raised when a schema is unsafe to create or drop."""
+
+
+_PREFIX_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,40}$")
+
+
+def validate_schema_prefix(prefix: str) -> str:
+    """Reject a configured prefix that cannot safely form an identifier."""
+
+    if not isinstance(prefix, str) or not _PREFIX_RE.fullmatch(prefix):
+        raise SchemaSafetyError(
+            f"unsafe schema prefix: {prefix!r}; expected letters/digits/_ starting with a letter"
+        )
+    return prefix
+
+
+SCHEMA_PREFIX = validate_schema_prefix(
+    os.environ.get("IMPORT_SCHEMA_PREFIX", "import3094_")
+)
+SCHEMA_RE = re.compile(r"^" + re.escape(SCHEMA_PREFIX) + r"[0-9a-f]{8}$")
+_OWNED: set[str] = set()
 
 
 @dataclass(frozen=True)
@@ -40,13 +58,13 @@ class ExternalDependency:
 def validate_schema_name(name: str) -> str:
     if not isinstance(name, str) or not SCHEMA_RE.fullmatch(name):
         raise SchemaSafetyError(
-            f"unsafe schema name: {name!r}; expected import3094_<8 hex chars>"
+            f"unsafe schema name: {name!r}; expected {SCHEMA_PREFIX}<8 hex chars>"
         )
     return name
 
 
 def new_schema_name() -> str:
-    return "import3094_" + uuid.uuid4().hex[:8]
+    return SCHEMA_PREFIX + uuid.uuid4().hex[:8]
 
 
 def create_schema(engine: Engine, schema: str) -> None:
