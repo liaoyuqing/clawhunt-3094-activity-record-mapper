@@ -6,8 +6,9 @@ Safety rules:
 - only schemas created by this process are dropped;
 - before DROP we verify that pg_namespace says the owner is the current user;
 - before DROP we also refuse when objects in other schemas depend on objects in
-  this schema (foreign keys, views, ...), because DROP ... CASCADE would delete
-  those external objects as well.
+  this schema (foreign keys, views, ...);
+- tables are dropped explicitly in reverse dependency order and the schema is
+  dropped with RESTRICT, so no CASCADE can silently remove foreign objects.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from dataclasses import dataclass
 
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import DBAPIError
 
 from .models import Base
 
@@ -169,7 +171,17 @@ def drop_schema(engine: Engine, schema: str) -> None:
             f"refusing to drop {schema!r}: external dependents exist ({details})"
         )
     with engine.begin() as connection:
-        connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+        try:
+            for table in reversed(Base.metadata.sorted_tables):
+                connection.execute(
+                    text(f'DROP TABLE IF EXISTS "{schema}"."{table.name}"')
+                )
+            connection.execute(text(f'DROP SCHEMA "{schema}"'))
+        except DBAPIError as exc:
+            raise SchemaSafetyError(
+                f"refusing to drop {schema!r}: objects still depend on it; "
+                "schema and tables were preserved"
+            ) from exc
     _OWNED.discard(schema)
 
 

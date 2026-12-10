@@ -17,6 +17,7 @@ from app.models import Event, EventAttendance, ImportBatch
 from app.schema import (
     SchemaSafetyError,
     create_schema,
+    create_tables,
     drop_schema,
     external_dependents,
     new_schema_name,
@@ -42,6 +43,35 @@ def test_created_schema_can_be_dropped_and_disappears(engine):
     assert schema_owner(engine, name) is not None
     drop_schema(engine, name)
     assert schema_owner(engine, name) is None
+
+
+def _relation_count(engine, schema):
+    with engine.connect() as connection:
+        return connection.scalar(
+            text(
+                "SELECT count(*) FROM pg_class c "
+                "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE n.nspname = :schema"
+            ),
+            {"schema": schema},
+        )
+
+
+def test_drop_removes_all_relations_without_cascade(engine):
+    dsn = os.environ["DATABASE_URL"]
+    name = new_schema_name()
+    create_schema(engine, name)
+    schema_engine = make_engine(dsn, schema=name)
+    try:
+        create_tables(schema_engine)
+        assert _relation_count(engine, name) > 0
+        drop_schema(engine, name)
+        assert schema_owner(engine, name) is None
+        assert _relation_count(engine, name) == 0
+    finally:
+        schema_engine.dispose()
+        if schema_owner(engine, name) is not None:
+            drop_schema(engine, name)
 
 
 def test_drop_refused_when_external_schema_depends_on_it(engine):
@@ -71,7 +101,8 @@ def test_drop_refused_when_external_schema_depends_on_it(engine):
         assert schema_owner(engine, target) is not None
     finally:
         with admin.begin() as connection:
-            connection.execute(text(f'DROP SCHEMA IF EXISTS "{probe}" CASCADE'))
+            connection.execute(text(f'DROP TABLE IF EXISTS "{probe}".probe_fk'))
+            connection.execute(text(f'DROP SCHEMA IF EXISTS "{probe}"'))
         admin.dispose()
     assert external_dependents(engine, target) == []
 

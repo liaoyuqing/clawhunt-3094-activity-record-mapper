@@ -44,7 +44,7 @@ python -m pytest tests -q -m "not db"
 ```
 
 `run_import.py` 会建一个前缀为 `IMPORT_SCHEMA_PREFIX`（默认 `import3094_`）的一次性 schema，导入、统计、打印清单后
-`DROP SCHEMA ... CASCADE`；加 `--keep-schema` 可保留现场排查，`--repeat N` 可观察重复导入。
+`DROP SCHEMA`（先按依赖逆序显式删表，RESTRICT 兜底）；加 `--keep-schema` 可保留现场排查，`--repeat N` 可观察重复导入。
 生产环境把 `DATABASE_URL` 指向平台库，并让 `EventRecordMapper` 在业务事务里运行即可
 （它只 `flush`，不 `commit`）。
 
@@ -52,7 +52,7 @@ python -m pytest tests -q -m "not db"
 一次性 schema 只接受 `<前缀><8 位 hex>` 且必须由本进程创建；删除前会查
 `pg_namespace` 确认 owner 是当前用户，并调用 `external_dependents()` 扫 `pg_depend`：
 只要别的 schema 有外键、视图等对象依赖本 schema 中的表，就抛 `SchemaSafetyError` 拒绝
-DROP，避免 `DROP ... CASCADE` 删掉外部对象。确认无外部依赖后才执行删除。导入异常时
+DROP，避免级联删除外部对象。确认无外部依赖后才按依赖逆序删表并 `DROP SCHEMA`（RESTRICT）。导入异常时
 runner 先回滚业务事务，
 再在独立事务里写一条 `status=failed` 的批次（含 `error_message`），不会半提交；
 默认清理现场，`--keep-schema` 可保留 schema 排障。
@@ -185,14 +185,14 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 
 `docs/checks/`（由 `scripts/run_evidence.py` 与 `scripts/run_import.py --log` 生成）：
 
-- `log-01-pytest.txt`：`python -m pytest -q` 全量结果（128 passed：59 纯逻辑 + 69 库测试）；
-- `log-06-offline.txt`：`python -m pytest tests -q -m "not db"` 离线结果（59 passed, 69 deselected）；
+- `log-01-pytest.txt`：`python -m pytest -q` 全量结果（129 passed：59 纯逻辑 + 70 库测试）；
+- `log-06-offline.txt`：`python -m pytest tests -q -m "not db"` 离线结果（59 passed, 70 deselected）；
 - `log-02-event-level.txt`：场次样例 12 行 → 12 场；
 - `log-03-attendee-level.txt`：参与人样例 36 行 → 9 场 / 27 条，contacts=24；
 - `log-04-repeat.txt`：同一文件导入两次，第二次 `events_created=0`、`attendance_created=0`、`merged_rows=0`；
 - `log-05-compile.txt`：`compileall` 通过。
 
-库测试运行在独立的一次性 schema 中，结束后 `DROP SCHEMA ... CASCADE`，不触碰 `public`。
+库测试运行在独立的一次性 schema 中，结束后按依赖逆序删表再 `DROP SCHEMA`（RESTRICT），不触碰 `public`。
 纯逻辑测试不读 `DATABASE_URL`，在完全没有数据库的机器上也能跑。
 
 ## 十二、边界与取舍
