@@ -55,7 +55,7 @@ def test_invalid_windows_raise(raw):
         parse_time_window(raw)
 
 
-def test_explicit_window_after_all_day_marker_is_not_all_day():
+def test_explicit_range_wins_over_all_day_marker():
     window = parse_time_window("全天 14:00-16:00")
     assert window.starts.strftime("%H:%M") == "14:00"
     assert window.ends.strftime("%H:%M") == "16:00"
