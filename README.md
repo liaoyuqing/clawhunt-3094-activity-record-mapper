@@ -185,8 +185,8 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 
 `docs/checks/`（由 `scripts/run_evidence.py` 与 `scripts/run_import.py --log` 生成）：
 
-- `log-01-pytest.txt`：`python -m pytest -q` 全量结果（129 passed：59 纯逻辑 + 70 库测试）；
-- `log-06-offline.txt`：`python -m pytest tests -q -m "not db"` 离线结果（59 passed, 70 deselected）；
+- `log-01-pytest.txt`：`python -m pytest -q` 全量结果（129 passed：82 纯逻辑 + 47 库测试）；
+- `log-06-offline.txt`：`python -m pytest tests -q -m "not db"` 离线结果（82 passed, 47 deselected）；
 - `log-02-event-level.txt`：场次样例 12 行 → 12 场；
 - `log-03-attendee-level.txt`：参与人样例 36 行 → 9 场 / 27 条，contacts=24；
 - `log-04-repeat.txt`：同一文件导入两次，第二次 `events_created=0`、`attendance_created=0`、`merged_rows=0`；
