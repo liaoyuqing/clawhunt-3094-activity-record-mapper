@@ -1,0 +1,334 @@
+{
+  "shape": "attendee_level",
+  "source_rows": 36,
+  "event_count": 9,
+  "attendance_count": 27,
+  "merged_rows": 9,
+  "events": [
+    {
+      "title": "会员专属沙龙：AI 与产业升级",
+      "date": "2026-03-05",
+      "starts": "14:00",
+      "ends": "16:00",
+      "all_day": false,
+      "event_type": "salon",
+      "format": "offline",
+      "host_type": "self",
+      "venue": "3F 路演厅",
+      "registered_count": 3,
+      "attended_count": 1
+    },
+    {
+      "title": "主题讲座：跨境合规实务",
+      "date": "2026-03-12",
+      "starts": "14:00",
+      "ends": "16:00",
+      "all_day": false,
+      "event_type": "lecture",
+      "format": "hybrid",
+      "host_type": "partner",
+      "venue": "线上会议室 A",
+      "registered_count": 2,
+      "attended_count": 1
+    },
+    {
+      "title": "产业路演日 · 智能制造专场",
+      "date": "2026-03-19",
+      "starts": "09:00",
+      "ends": "18:00",
+      "all_day": true,
+      "event_type": "roadshow",
+      "format": "offline",
+      "host_type": "self",
+      "venue": "1F 多功能厅",
+      "registered_count": 3,
+      "attended_count": 2
+    },
+    {
+      "title": "闭门会：供应链韧性",
+      "date": "2026-03-26",
+      "starts": "19:00",
+      "ends": "21:00",
+      "all_day": false,
+      "event_type": "closed_door",
+      "format": "offline",
+      "host_type": "member",
+      "venue": "5F 董事会议室",
+      "registered_count": 2,
+      "attended_count": 1
+    },
+    {
+      "title": "会员社交夜",
+      "date": "2026-04-02",
+      "starts": "19:00",
+      "ends": "21:00",
+      "all_day": false,
+      "event_type": "social",
+      "format": "offline",
+      "host_type": "self",
+      "venue": "屋顶花园",
+      "registered_count": 4,
+      "attended_count": 2
+    },
+    {
+      "title": "数字化转型培训（第一期）",
+      "date": "2026-04-09",
+      "starts": "09:30",
+      "ends": "11:00",
+      "all_day": false,
+      "event_type": "training",
+      "format": "online",
+      "host_type": "partner",
+      "venue": "线上会议室 B",
+      "registered_count": 3,
+      "attended_count": 1
+    },
+    {
+      "title": "标杆企业参访：智慧工厂",
+      "date": "2026-04-16",
+      "starts": "09:00",
+      "ends": "11:30",
+      "all_day": false,
+      "event_type": "visit",
+      "format": "offline",
+      "host_type": "member",
+      "venue": "集合点 1F 大堂",
+      "registered_count": 3,
+      "attended_count": 1
+    },
+    {
+      "title": "政策解读会：专精特新申报",
+      "date": "2026-05-07",
+      "starts": "14:30",
+      "ends": "16:30",
+      "all_day": false,
+      "event_type": "lecture",
+      "format": "offline",
+      "host_type": "self",
+      "venue": "2F 培训室",
+      "registered_count": 2,
+      "attended_count": 1
+    },
+    {
+      "title": "投融资对接会",
+      "date": "2026-05-21",
+      "starts": "16:00",
+      "ends": "18:00",
+      "all_day": false,
+      "event_type": "roadshow",
+      "format": "offline",
+      "host_type": "partner",
+      "venue": "3F 路演厅",
+      "registered_count": 3,
+      "attended_count": 2
+    }
+  ],
+  "attendance": [
+    {
+      "event": "会员专属沙龙：AI 与产业升级",
+      "person": "林知夏",
+      "company": "星澜科技",
+      "status": "attended",
+      "match_method": "phone"
+    },
+    {
+      "event": "会员专属沙龙：AI 与产业升级",
+      "person": "周砚",
+      "company": "云脊智能",
+      "status": "registered",
+      "match_method": "phone"
+    },
+    {
+      "event": "会员专属沙龙：AI 与产业升级",
+      "person": "沈禾",
+      "company": "蓝湾资本",
+      "status": "absent",
+      "match_method": "phone"
+    },
+    {
+      "event": "主题讲座：跨境合规实务",
+      "person": "顾行",
+      "company": "远舟律所",
+      "status": "attended",
+      "match_method": "phone"
+    },
+    {
+      "event": "主题讲座：跨境合规实务",
+      "person": "邢乐",
+      "company": "海岸贸易",
+      "status": "registered",
+      "match_method": "phone"
+    },
+    {
+      "event": "主题讲座：跨境合规实务",
+      "person": "许澄",
+      "company": "海岸贸易",
+      "status": "cancelled",
+      "match_method": "phone"
+    },
+    {
+      "event": "产业路演日 · 智能制造专场",
+      "person": "白栩",
+      "company": "精工智造",
+      "status": "attended",
+      "match_method": "phone"
+    },
+    {
+      "event": "产业路演日 · 智能制造专场",
+      "person": "傅宁",
+      "company": "精工智造",
+      "status": "attended",
+      "match_method": "phone"
+    },
+    {
+      "event": "产业路演日 · 智能制造专场",
+      "person": "骆声",
+      "company": "启明资本",
+      "status": "registered",
+      "match_method": "phone"
+    },
+    {
+      "event": "闭门会：供应链韧性",
+      "person": "温叙",
+      "company": "恒川物流",
+      "status": "attended",
+      "match_method": "phone"
+    },
+    {
+      "event": "闭门会：供应链韧性",
+      "person": "闻舟",
+      "company": "恒川物流",
+      "status": "absent",
+      "match_method": "phone"
+    },
+    {
+      "event": "闭门会：供应链韧性",
+      "person": "苏木",
+      "company": "南屿咨询",
+      "status": "cancelled",
+      "match_method": "phone"
+    },
+    {
+      "event": "会员社交夜",
+      "person": "池砚",
+      "company": "星澜科技",
+      "status": "attended",
+      "match_method": "phone"
+    },
+    {
+      "event": "会员社交夜",
+      "person": "韩序",
+      "company": "云脊智能",
+      "status": "registered",
+      "match_method": "phone"
+    },
+    {
+      "event": "会员社交夜",
+      "person": "邵岚",
+      "company": "云杉数据",
+      "status": "attended",
+      "match_method": "guest"
+    },
+    {
+      "event": "数字化转型培训（第一期）",
+      "person": "罗一",
+      "company": "启明资本",
+      "status": "attended",
+      "match_method": "phone"
+    },
+    {
+      "event": "数字化转型培训（第一期）",
+      "person": "崔白",
+      "company": "蓝湾资本",
+      "status": "registered",
+      "match_method": "phone"
+    },
+    {
+      "event": "数字化转型培训（第一期）",
+      "person": "江遥",
+      "company": "南屿咨询",
+      "status": "absent",
+      "match_method": "phone"
+    },
+    {
+      "event": "标杆企业参访：智慧工厂",
+      "person": "程野",
+      "company": "恒川物流",
+      "status": "attended",
+      "match_method": "phone"
+    },
+    {
+      "event": "标杆企业参访：智慧工厂",
+      "person": "谷雨",
+      "company": "精工智造",
+      "status": "registered",
+      "match_method": "phone"
+    },
+    {
+      "event": "标杆企业参访：智慧工厂",
+      "person": "季川",
+      "company": "远舟律所",
+      "status": "absent",
+      "match_method": "phone"
+    },
+    {
+      "event": "政策解读会：专精特新申报",
+      "person": "蒲月",
+      "company": "青禾设计",
+      "status": "attended",
+      "match_method": "name_company"
+    },
+    {
+      "event": "政策解读会：专精特新申报",
+      "person": "商陆",
+      "company": "青禾设计",
+      "status": "registered",
+      "match_method": "phone"
+    },
+    {
+      "event": "政策解读会：专精特新申报",
+      "person": "陆离",
+      "company": "青禾设计",
+      "status": "cancelled",
+      "match_method": "phone"
+    },
+    {
+      "event": "投融资对接会",
+      "person": "陈默",
+      "company": "",
+      "status": "attended",
+      "match_method": "guest"
+    },
+    {
+      "event": "投融资对接会",
+      "person": "晁远",
+      "company": "云脊智能",
+      "status": "attended",
+      "match_method": "phone"
+    },
+    {
+      "event": "投融资对接会",
+      "person": "邵岚",
+      "company": "云杉数据",
+      "status": "registered",
+      "match_method": "guest"
+    }
+  ],
+  "issues": [
+    {
+      "code": "ATTENDEE_UNMATCHED",
+      "count": 4,
+      "rows": [
+        21,
+        34,
+        35,
+        37
+      ]
+    },
+    {
+      "code": "COUNT_MISMATCH",
+      "count": 1,
+      "rows": []
+    }
+  ]
+}

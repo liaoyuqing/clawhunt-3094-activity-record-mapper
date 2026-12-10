@@ -1,0 +1,17 @@
+schema=import3094_b79401b9 seeded_contacts=24
+run=1 {"batch_id": "1ab21bd7-95e0-4396-a24b-c2ab91de9a3b", "shape": "event_level", "status": "committed", "rows": 12, "events": 12, "events_created": 12, "events_updated": 0, "attendance": 0, "attendance_created": 0, "attendance_updated": 0, "merged_rows": 0, "errors": 0, "warnings": 2, "issues_by_code": {"ENUM_UNKNOWN": 1, "COUNT_MISMATCH": 1}}
+contacts=24 events=12 attendance=0
+title | date | start-end | all_day | type/format/host | registered/attended
+会员专属沙龙：AI 与产业升级 | 2026-03-05 | 14:00-16:00 | false | salon/offline/self | 30/27
+主题讲座：跨境合规实务 | 2026-03-12 | 14:00-16:00 | false | lecture/hybrid/partner | 60/55
+产业路演日 · 智能制造专场 | 2026-03-19 | 09:00-18:00 | true | roadshow/offline/self | 120/98
+闭门会：供应链韧性 | 2026-03-26 | 19:00-21:00 | false | closed_door/offline/member | 18/16
+会员社交夜 | 2026-04-02 | 19:00-21:00 | false | social/offline/self | 80/72
+数字化转型培训（第一期） | 2026-04-09 | 09:30-11:00 | false | training/online/partner | 45/41
+标杆企业参访：智慧工厂 | 2026-04-16 | 09:00-11:30 | false | visit/offline/member | 25/24
+季度会员大会 | 2026-04-23 | 14:00-17:00 | false | other/offline/self | 100/91
+政策解读会：专精特新申报 | 2026-05-07 | 14:30-16:30 | false | lecture/offline/self | 50/47
+会员企业开放日 | 2026-05-14 | 09:00-18:00 | true | visit/hybrid/member | 90/88
+投融资对接会 | 2026-05-21 | 16:00-18:00 | false | roadshow/offline/partner | 35/36
+品牌出海工作坊 | 2026-06-04 | 13:30-16:00 | false | training/hybrid/partner | 40/33
+schema=import3094_b79401b9 dropped=true
