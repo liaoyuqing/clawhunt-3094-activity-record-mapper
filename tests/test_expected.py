@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import pytest
 
+pytestmark = pytest.mark.db
+
+import pytest
+
 import json
 from collections import Counter
 from zoneinfo import ZoneInfo

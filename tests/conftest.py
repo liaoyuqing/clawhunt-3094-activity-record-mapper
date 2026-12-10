@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.db import make_engine
 from app.demo import seed_reference
-from app.schema import create_schema, create_tables, drop_schema
+from app.schema import create_schema, create_tables, drop_schema, new_schema_name
 
 ORG_ID = uuid.UUID("6f1d6f0e-0000-4000-8000-000000003094")
 SITE_ID = uuid.UUID("6f1d6f0e-0000-4000-8000-00000000a094")
@@ -28,15 +28,17 @@ def engine():
     dsn = os.environ.get("DATABASE_URL")
     if not dsn:
         pytest.skip("DATABASE_URL is required to run the PostgreSQL 16 suite")
-    schema = "import3094_test_" + uuid.uuid4().hex[:8]
+    schema = new_schema_name()
     admin = make_engine(dsn)
     create_schema(admin, schema)
     schema_engine = make_engine(dsn, schema=schema)
-    create_tables(schema_engine)
-    yield schema_engine
-    schema_engine.dispose()
-    drop_schema(admin, schema)
-    admin.dispose()
+    try:
+        create_tables(schema_engine)
+        yield schema_engine
+    finally:
+        schema_engine.dispose()
+        drop_schema(admin, schema)
+        admin.dispose()
 
 
 @pytest.fixture()

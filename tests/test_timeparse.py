@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import pytest
 
+pytestmark = pytest.mark.db
+
+import pytest
+
 from app.timeparse import TimeParseError, parse_time_window
 
 CASES = [

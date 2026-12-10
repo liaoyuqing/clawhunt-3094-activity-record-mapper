@@ -1,14 +1,14 @@
-schema=import3094_e0812045 seeded_contacts=24
-run=1 {"batch_id": "0b0c01a6-8b1f-46d8-8ac2-72fac2d956eb", "shape": "attendee_level", "status": "committed", "rows": 36, "events": 9, "events_created": 9, "events_updated": 27, "attendance": 27, "attendance_created": 27, "attendance_updated": 0, "merged_rows": 9, "errors": 0, "warnings": 5, "issues_by_code": {"ATTENDEE_UNMATCHED": 4, "COUNT_MISMATCH": 1}}
+schema=import3094_c7e87f5b seeded_contacts=24
+run=1 {"batch_id": "654926a6-5075-4288-8bdf-4a099822190e", "shape": "attendee_level", "status": "committed", "rows": 36, "events": 9, "events_created": 9, "events_updated": 27, "attendance": 27, "attendance_created": 27, "attendance_updated": 0, "merged_rows": 9, "errors": 0, "warnings": 5, "issues_by_code": {"ATTENDEE_UNMATCHED": 4, "COUNT_MISMATCH": 1}}
 contacts=24 events=9 attendance=27
 title | date | start-end | all_day | type/format/host | registered/attended
 会员专属沙龙：AI 与产业升级 | 2026-03-05 | 14:00-16:00 | false | salon/offline/self | 3/1
 主题讲座：跨境合规实务 | 2026-03-12 | 14:00-16:00 | false | lecture/hybrid/partner | 2/1
 产业路演日 · 智能制造专场 | 2026-03-19 | 09:00-18:00 | true | roadshow/offline/self | 3/2
 闭门会：供应链韧性 | 2026-03-26 | 19:00-21:00 | false | closed_door/offline/member | 2/1
-会员社交夜 | 2026-04-02 | 19:00-21:00 | false | social/offline/self | 4/2
+会员社交夜 | 2026-04-02 | 19:00-21:00 | false | social/offline/self | 3/2
 数字化转型培训（第一期） | 2026-04-09 | 09:30-11:00 | false | training/online/partner | 3/1
 标杆企业参访：智慧工厂 | 2026-04-16 | 09:00-11:30 | false | visit/offline/member | 3/1
 政策解读会：专精特新申报 | 2026-05-07 | 14:30-16:30 | false | lecture/offline/self | 2/1
 投融资对接会 | 2026-05-21 | 16:00-18:00 | false | roadshow/offline/partner | 3/2
-schema=import3094_e0812045 dropped=true
+schema=import3094_c7e87f5b dropped=true

@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECKS = ROOT / "docs" / "checks"
 
 
-def _run(command: list[str], log_name: str) -> int:
-    env = dict(os.environ)
+def _run(command: list[str], log_name: str, env: dict[str, str] | None = None) -> int:
+    env = dict(env or os.environ)
     env["PYTHONIOENCODING"] = "utf-8"
     completed = subprocess.run(
         command,
@@ -34,7 +34,13 @@ def _run(command: list[str], log_name: str) -> int:
 
 
 def main() -> int:
-    failed = _run([sys.executable, "-m", "pytest", "-q"], "log-01-pytest.txt")
+    offline_env = {key: value for key, value in os.environ.items() if key != "DATABASE_URL"}
+    offline = _run(
+        [sys.executable, "-m", "pytest", "tests", "-q", "-m", "not db"],
+        "log-06-offline.txt",
+        env=offline_env,
+    )
+    full = _run([sys.executable, "-m", "pytest", "-q"], "log-01-pytest.txt")
 
     lines = []
     ok = True
@@ -43,7 +49,7 @@ def main() -> int:
         lines.append(f"compileall {directory}: {'OK' if ok else 'FAILED'}")
     (CHECKS / "log-05-compile.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("log-05-compile.txt: compileall", "OK" if ok else "FAILED")
-    return 0 if (failed == 0 and ok) else 1
+    return 0 if (offline == 0 and full == 0 and ok) else 1
 
 
 if __name__ == "__main__":

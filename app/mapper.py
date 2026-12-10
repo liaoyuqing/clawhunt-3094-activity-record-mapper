@@ -39,7 +39,14 @@ from .models import (
     ImportIssue,
     MemberRosterBatch,
 )
-from .text import match_key, normalize_company, normalize_name, normalize_phone, normalize_title
+from .text import (
+    match_key,
+    natural_key,
+    normalize_company,
+    normalize_name,
+    normalize_phone,
+    normalize_title,
+)
 from .timeparse import TimeParseError, TimeWindow, parse_time_window
 
 LOGGER = logging.getLogger(__name__)
@@ -108,10 +115,54 @@ def _local_moment(day: date, clock: time) -> datetime:
     return datetime.combine(day, clock, tzinfo=SHANGHAI)
 
 
-def _highest_status(current: str, candidate: str) -> str:
+def highest_status(current: str, candidate: str) -> str:
+    """Strongest attendance status: attended > registered > absent > cancelled."""
+
     if STATUS_PRIORITY[candidate] > STATUS_PRIORITY[current]:
         return candidate
     return current
+
+
+_highest_status = highest_status  # kept for existing call sites
+
+COUNTED_STATUSES = frozenset(
+    {
+        AttendanceStatus.ATTENDED.value,
+        AttendanceStatus.REGISTERED.value,
+        AttendanceStatus.ABSENT.value,
+    }
+)
+
+
+def recompute_counts(statuses: Iterable[str]) -> tuple[int, int]:
+    """Derive (registered_count, attended_count) from attendee detail rows.
+
+    registered_count = number of non-cancelled rows (attended + registered +
+    absent); cancelled rows never count. attended_count = number of attended
+    rows. This is the attendee_level rule; the event_level rule uses the
+    declared count columns as-is.
+    """
+
+    values = list(statuses)
+    registered = sum(
+        1 for status in values if status != AttendanceStatus.CANCELLED.value
+    )
+    attended = sum(
+        1 for status in values if status == AttendanceStatus.ATTENDED.value
+    )
+    return registered, attended
+
+
+def count_mismatch(declared: int | None, actual: int) -> bool:
+    return declared is not None and declared != actual
+
+
+def guest_person_key(name: str, company: str, phone: str | None) -> str:
+    return f"g:{normalize_name(name) or phone or ''}|{normalize_company(company)}"
+
+
+def contact_person_key(contact_id: uuid.UUID) -> str:
+    return f"c:{contact_id}"
 
 
 class EventRecordMapper:
@@ -205,7 +256,9 @@ class EventRecordMapper:
                 self._import_attendee_level(batch, data_rows, column_map)
             else:
                 self._import_event_level(batch, data_rows, column_map)
-            self._check_declared_counts(batch)
+            self._check_declared_counts(
+                batch, recompute=shape is BatchShape.ATTENDEE_LEVEL
+            )
         except Exception as exc:  # pragma: no cover - defensive path
             batch.status = BatchStatus.FAILED.value
             batch.error_message = str(exc)[:2000]
@@ -346,11 +399,11 @@ class EventRecordMapper:
                 field="attendee_name",
                 raw=name or phone_raw,
             )
-            person_key = f"g:{normalize_name(name) or phone or ''}|{normalize_company(company)}"
+            person_key = guest_person_key(name, company, phone)
             guest_name = name or None
             guest_company = company or None
         else:
-            person_key = f"c:{contact.id}"
+            person_key = contact_person_key(contact.id)
             guest_name = None
             guest_company = None
 
@@ -527,11 +580,11 @@ class EventRecordMapper:
         attended = self._parse_count(batch, record.get("attended_count", ""), "attended_count", row_number)
 
         normalized = normalize_title(title)
-        natural_key = f"{normalized}|{event_date.isoformat()}|{window.starts:%H:%M}"
+        key = natural_key(title, event_date, window.starts)
         return ParsedEvent(
             title=title,
             normalized_title=normalized,
-            natural_key=natural_key,
+            natural_key=key,
             event_date=event_date,
             window=window,
             event_type=event_type,
@@ -659,33 +712,27 @@ class EventRecordMapper:
         return event, created
 
     # ------------------------------------------------------------- counts/checks
-    def _check_declared_counts(self, batch: ImportBatch) -> None:
+    def _check_declared_counts(
+        self, batch: ImportBatch, *, recompute: bool = False
+    ) -> None:
+        """Compare declared counts with the detail rows.
+
+        For attendee_level (recompute=True) the stored counts are derived from
+        the detail rows: registered_count counts non-cancelled rows, so
+        cancelled rows are excluded; attended_count counts attended rows.
+        For event_level (recompute=False) the declared columns are kept as-is
+        and only checked.
+        """
+
         for event_id, (declared_registered, declared_attended) in self._declared_counts.items():
-            actual_registered = self.session.scalar(
-                select(func.count())
-                .select_from(EventAttendance)
-                .where(
+            statuses = self.session.scalars(
+                select(EventAttendance.status).where(
                     EventAttendance.event_id == event_id,
                     EventAttendance.deleted_at.is_(None),
-                    EventAttendance.status.in_(
-                        [
-                            AttendanceStatus.ATTENDED.value,
-                            AttendanceStatus.REGISTERED.value,
-                            AttendanceStatus.ABSENT.value,
-                        ]
-                    ),
                 )
-            )
-            actual_attended = self.session.scalar(
-                select(func.count())
-                .select_from(EventAttendance)
-                .where(
-                    EventAttendance.event_id == event_id,
-                    EventAttendance.deleted_at.is_(None),
-                    EventAttendance.status == AttendanceStatus.ATTENDED.value,
-                )
-            )
-            if declared_registered is not None and declared_registered != actual_registered:
+            ).all()
+            actual_registered, actual_attended = recompute_counts(statuses)
+            if count_mismatch(declared_registered, actual_registered):
                 self._issue(
                     batch,
                     IssueCode.COUNT_MISMATCH,
@@ -694,7 +741,7 @@ class EventRecordMapper:
                     field="registered_count",
                     raw=f"{declared_registered}/{actual_registered}",
                 )
-            if declared_attended is not None and declared_attended != actual_attended:
+            if count_mismatch(declared_attended, actual_attended):
                 self._issue(
                     batch,
                     IssueCode.COUNT_MISMATCH,
@@ -703,6 +750,11 @@ class EventRecordMapper:
                     field="attended_count",
                     raw=f"{declared_attended}/{actual_attended}",
                 )
+            if recompute:
+                event = self.session.get(Event, event_id)
+                if event is not None:
+                    event.registered_count = actual_registered
+                    event.attended_count = actual_attended
 
     # ----------------------------------------------------------------- helpers
     def _record(self, row: Sequence[str], column_map: dict[str, int]) -> dict[str, str]:
@@ -819,3 +871,43 @@ class EventRecordMapper:
                 stats.errors += 1
             else:
                 stats.warnings += 1
+
+
+def record_failed_import(
+    session: Session,
+    *,
+    org_id: uuid.UUID,
+    site_id: uuid.UUID | None,
+    created_by: uuid.UUID | None = None,
+    file_name: str,
+    headers: Sequence[str] | None = None,
+    row_count: int = 0,
+    error: BaseException,
+) -> ImportBatch:
+    """Persist a failed batch in its own transaction.
+
+    Called after the import transaction was rolled back, so no event or
+    attendance row from the failed run survives; only the batch marker with
+    error_message is written.
+    """
+
+    shape = BatchShape.EVENT_LEVEL
+    if headers:
+        shape, _ = detect_shape([str(header) for header in headers])
+    now = datetime.now(timezone.utc)
+    batch = ImportBatch(
+        org_id=org_id,
+        site_id=site_id,
+        created_by=created_by,
+        source_type=SourceType.EVENT_RECORD.value,
+        shape=shape.value,
+        status=BatchStatus.FAILED.value,
+        file_name=file_name,
+        row_count=row_count,
+        error_message=str(error)[:2000],
+        started_at=now,
+        finished_at=now,
+    )
+    session.add(batch)
+    session.flush()
+    return batch

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import pytest
+
+pytestmark = pytest.mark.db
+
 from datetime import datetime, timezone
 
 import pytest

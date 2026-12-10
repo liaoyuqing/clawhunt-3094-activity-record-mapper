@@ -14,17 +14,22 @@
 | 路径 | 作用 |
 | --- | --- |
 | `app/columns.py` | 列别名表、表头规范化、形态识别 |
+| `app/enums.py` | 形态/状态/来源/问题码/严重级别枚举与别名表 |
 | `app/timeparse.py` | 时间单元格解析（区间/中文口语/全天） |
 | `app/dates.py` | 活动日期解析 |
 | `app/text.py` | 全半角折叠、繁转简、标题/姓名/企业/手机规范化 |
 | `app/mapper.py` | 导入主编排：识别、解析、匹配、合并、问题记录 |
 | `app/models.py` | `contact` / `member_roster_batch` / `import_batch` / `import_issue` / `event` / `event_attendance` |
+| `app/schema.py` | 一次性 schema 的命名守卫、创建、归属校验与安全删除 |
+| `app/db.py` | 从环境变量建 Engine，可按 schema 固定 search_path |
 | `app/demo.py` | 虚构联系人 + 已提交名册的种子数据 |
 | `app/cli.py` | `python -m app.cli import --file ...` |
 | `scripts/run_import.py` | 一次性 schema 内跑一遍导入，打印统计与场次清单 |
 | `scripts/run_evidence.py` | 重新生成 `docs/checks/` 下的测试与编译记录 |
 | `fixtures/event_record/` | 两形态虚构样例、联系人种子、预期答案 JSON |
 | `tests/` | pytest：形态、时间、匹配、合并、幂等、预检、答案比对 |
+| `tests/unit/` | 不连库的纯逻辑测试（时间/文本/列别名/状态/人数/schema 命名） |
+| `docs/checks/` | 测试、导入、离线与编译的真实输出记录 |
 
 ## 快速开始
 
@@ -34,12 +39,19 @@ python -m pip install -r requirements.txt
 python scripts/run_import.py --file fixtures/event_record/event_level.csv
 python scripts/run_import.py --file fixtures/event_record/attendee_level.csv --repeat 2
 python -m pytest -q
+# 不连库的纯逻辑测试（不需要 DATABASE_URL）
+python -m pytest tests -q -m "not db"
 ```
 
 `run_import.py` 会建一个 `import3094_` 前缀的一次性 schema，导入、统计、打印清单后
 `DROP SCHEMA ... CASCADE`；加 `--keep-schema` 可保留现场排查，`--repeat N` 可观察重复导入。
 生产环境把 `DATABASE_URL` 指向平台库，并让 `EventRecordMapper` 在业务事务里运行即可
 （它只 `flush`，不 `commit`）。
+
+一次性 schema 只接受 `^import3094_[0-9a-f]{8}$` 且必须由本进程创建；删除前还会查
+`pg_namespace` 确认 owner 是当前用户，否则拒绝 DROP。导入异常时 runner 先回滚业务事务，
+再在独立事务里写一条 `status=failed` 的批次（含 `error_message`），不会半提交；
+默认清理现场，`--keep-schema` 可保留 schema 排障。
 
 ## 一、形态识别
 
@@ -120,8 +132,9 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 ## 七、人数与明细
 
 - `event_level`：报名/签到人数即表内声明值，原样写入；签到大于报名记 `COUNT_MISMATCH` 警告。
-- `attendee_level`：报名人数 = 已签到+已报名+缺席（取消不计），签到人数 = 已签到条数；
-  计算值与表内声明值不一致时记 `COUNT_MISMATCH`（批次级，`row_number` 为空）。
+- `attendee_level`：**不取声明值**。报名人数 = 该场非取消状态行数（已签到+已报名+缺席，`cancelled` 不计），
+  签到人数 = 已签到条数；计算结果写回 `event.registered_count/attended_count`。
+  声明值与计算结果不一致时另记 `COUNT_MISMATCH`（批次级，`row_number` 为空），声明值只用于对比。
 - 声明值不是整数（如「三十」）→ `COUNT_INVALID` 警告，落 `NULL`。
 
 ## 八、问题代码
@@ -138,7 +151,7 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 | `COUNT_INVALID` | warning | 人数不是整数 | 落 `NULL` |
 | `STATUS_UNKNOWN` | warning | 参与状态无法识别 | 按「已报名」 |
 | `ATTENDEE_UNMATCHED` | warning | 手机与姓名+企业都未命中 | 访客导入，不建联系人 |
-| `COUNT_MISMATCH` | warning | 声明人数与明细不一致 | 保留声明值并告警 |
+| `COUNT_MISMATCH` | warning | 声明人数与明细不一致 | 告警；参与人形态写回明细计算值，场次形态保留声明值 |
 
 错误行不阻断整批：批次仍 `committed`，问题写入 `import_issue`，`error_count/warning_count` 汇总。
 
@@ -149,7 +162,7 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 - `contacts.json`：24 位联系人（含企业、手机），导入前种子；
 - `event_level.csv`：12 行 → 12 场；第 8 个数据行「论坛」触发 `ENUM_UNKNOWN`，第 11 个数据行 35/36 触发 `COUNT_MISMATCH`；
 - `attendee_level.csv`：36 行 → 9 场 / 27 条明细；9 组重复行合并（`merged_rows=9`），4 行未匹配（3 位访客），
-  会员社交夜声明 4 人实际 3 人触发 `COUNT_MISMATCH`；
+  会员社交夜声明 4 人、非取消明细 3 人，触发 `COUNT_MISMATCH` 且落库 `registered_count=3`；
 - `expected_event_level.json` / `expected_attendee_level.json`：逐场、逐人、逐问题的预期答案，
   `tests/test_expected.py` 直接比对。
 
@@ -166,13 +179,15 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 
 `docs/checks/`（由 `scripts/run_evidence.py` 与 `scripts/run_import.py --log` 生成）：
 
-- `log-01-pytest.txt`：`python -m pytest -q` 全量结果（62 passed）；
+- `log-01-pytest.txt`：`python -m pytest -q` 全量结果（118 passed：52 纯逻辑 + 66 库测试）；
+- `log-06-offline.txt`：`python -m pytest tests -q -m "not db"` 离线结果（52 passed, 66 deselected）；
 - `log-02-event-level.txt`：场次样例 12 行 → 12 场；
 - `log-03-attendee-level.txt`：参与人样例 36 行 → 9 场 / 27 条，contacts=24；
 - `log-04-repeat.txt`：同一文件导入两次，第二次 `events_created=0`、`attendance_created=0`、`merged_rows=0`；
 - `log-05-compile.txt`：`compileall` 通过。
 
-测试运行在独立的一次性 schema 中，结束后 `DROP SCHEMA ... CASCADE`，不触碰 `public`。
+库测试运行在独立的一次性 schema 中，结束后 `DROP SCHEMA ... CASCADE`，不触碰 `public`。
+纯逻辑测试不读 `DATABASE_URL`，在完全没有数据库的机器上也能跑。
 
 ## 十二、边界与取舍
 
@@ -181,7 +196,8 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 - 「全天」固定 09:00-18:00（按工单），不按场地营业时间推导；
 - 场次级样例没有参与人明细，人数以声明值为准，不与明细对账；
 - 访客身份仅由「姓名+企业」字符串确定，同名同企业视为同一访客；后续接入 CRM 时可用访客键回填 `contact_id`；
-- 批次失败（异常）会置 `failed` 并保留 `error_message`，事务由调用方回滚。
+- 批次失败（异常）时 runner 回滚业务事务，再用独立事务写 `failed` 批次与 `error_message`；
+  业务层调用方需自行决定 commit/rollback，mapper 只 `flush`。
 
 ## 许可
 

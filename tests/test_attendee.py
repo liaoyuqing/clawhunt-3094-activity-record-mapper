@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import pytest
+
+pytestmark = pytest.mark.db
+
 from sqlalchemy import func, select
 
 from app.mapper import EventRecordMapper

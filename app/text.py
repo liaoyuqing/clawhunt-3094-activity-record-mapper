@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import string
 import unicodedata
+from datetime import date, time
 
 # Traditional characters that occur in event sheets. The table stays deliberately
 # small: an unknown traditional character is kept as-is instead of being guessed.
@@ -98,6 +99,12 @@ def normalize_title(value: str) -> str:
     text = _fold(value)
     text = "".join(char for char in text if char not in _PUNCT)
     return text.casefold()
+
+
+def natural_key(title: str, day: date, starts: time) -> str:
+    """Natural key of an event: normalised title + date + start time (HH:MM)."""
+
+    return f"{normalize_title(title)}|{day.isoformat()}|{starts:%H:%M}"
 
 
 def normalize_name(value: str) -> str:
