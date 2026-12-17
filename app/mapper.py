@@ -139,8 +139,10 @@ def recompute_counts(statuses: Iterable[str]) -> tuple[int, int]:
 
     registered_count = number of non-cancelled rows (attended + registered +
     absent); cancelled rows never count. attended_count = number of attended
-    rows. This is the attendee_level rule; the event_level rule uses the
-    declared count columns as-is.
+    rows. This is the detail-derived rule shared by both shapes: whenever an
+    event has live event_attendance rows those derived counts are authoritative
+    and declared columns are only compared against them. An event with no
+    detail rows keeps its declared counts.
     """
 
     values = list(statuses)
@@ -365,6 +367,29 @@ class EventRecordMapper:
             event, created = self._upsert_event(batch, parsed)
             self._events_touched.add(event.id)
             self._bump_event(created)
+            detail_counts = self._detail_counts(event.id)
+            if detail_counts is not None:
+                actual_registered, actual_attended = detail_counts
+                if count_mismatch(parsed.registered_count, actual_registered):
+                    self._issue(
+                        batch,
+                        IssueCode.COUNT_MISMATCH,
+                        Severity.WARNING,
+                        f"报名人数 {parsed.registered_count} 与已有参与人明细 {actual_registered} 不一致，以明细为准",
+                        row=row_number,
+                        field="registered_count",
+                        raw=f"{parsed.registered_count}/{actual_registered}",
+                    )
+                if count_mismatch(parsed.attended_count, actual_attended):
+                    self._issue(
+                        batch,
+                        IssueCode.COUNT_MISMATCH,
+                        Severity.WARNING,
+                        f"签到人数 {parsed.attended_count} 与已签到明细 {actual_attended} 不一致，以明细为准",
+                        row=row_number,
+                        field="attended_count",
+                        raw=f"{parsed.attended_count}/{actual_attended}",
+                    )
             if (
                 parsed.registered_count is not None
                 and parsed.attended_count is not None
@@ -396,8 +421,8 @@ class EventRecordMapper:
             self._events_touched.add(event.id)
             self._bump_event(created)
             self._declared_counts[event.id] = (
-                event.registered_count,
-                event.attended_count,
+                parsed.registered_count,
+                parsed.attended_count,
             )
             self._import_attendee(batch, event, record, row_number)
 
@@ -697,6 +722,24 @@ class EventRecordMapper:
         )
         return None
 
+    def _detail_counts(self, event_id: uuid.UUID) -> tuple[int, int] | None:
+        """Return counts derived from live detail rows, or None when there are none.
+
+        Shared by both shapes: non-cancelled rows count as registered, attended
+        rows count as attended, soft-deleted rows are ignored. An empty row set
+        means the event has no detail, so its declared counts stay in force.
+        """
+
+        statuses = self.session.scalars(
+            select(EventAttendance.status).where(
+                EventAttendance.event_id == event_id,
+                EventAttendance.deleted_at.is_(None),
+            )
+        ).all()
+        if not statuses:
+            return None
+        return recount(statuses)
+
     def _upsert_event(self, batch: ImportBatch, parsed: ParsedEvent) -> tuple[Event, bool]:
         event = self.session.scalar(
             select(Event).where(
@@ -744,10 +787,16 @@ class EventRecordMapper:
                 event.format = parsed.format
             if parsed.host_type is not None:
                 event.host_type = parsed.host_type
-            if parsed.registered_count is not None:
-                event.registered_count = parsed.registered_count
-            if parsed.attended_count is not None:
-                event.attended_count = parsed.attended_count
+            detail_counts = self._detail_counts(event.id)
+            if detail_counts is None:
+                if parsed.registered_count is not None:
+                    event.registered_count = parsed.registered_count
+                if parsed.attended_count is not None:
+                    event.attended_count = parsed.attended_count
+            else:
+                # Detail rows are authoritative whichever shape or order
+                # created them; declared counts are only compared, never written.
+                event.registered_count, event.attended_count = detail_counts
             event.source_batch_id = batch.id
         self.session.flush()
         return event, created
@@ -756,13 +805,15 @@ class EventRecordMapper:
     def _check_declared_counts(
         self, batch: ImportBatch, *, recompute: bool = False
     ) -> None:
-        """Compare declared counts with the detail rows.
+        """Compare attendee_level declared counts with the batch's final details.
 
         For attendee_level (recompute=True) the stored counts are derived from
         the detail rows: registered_count counts non-cancelled rows, so
         cancelled rows are excluded; attended_count counts attended rows.
-        For event_level (recompute=False) the declared columns are kept as-is
-        and only checked.
+        These checks are batch-level (row_number is None). Event-level rows
+        compare declared counts against existing detail rows right after their
+        own upsert, recorded with that row's row_number; this method does not
+        own the event_level declared comparison.
         """
 
         for event_id, (declared_registered, declared_attended) in self._declared_counts.items():

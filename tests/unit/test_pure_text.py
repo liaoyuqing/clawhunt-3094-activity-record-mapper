@@ -11,6 +11,7 @@ from app.text import (
     normalize_name,
     normalize_phone,
     normalize_title,
+    to_simplified,
 )
 
 
@@ -61,3 +62,26 @@ def test_phone_normalisation():
     assert normalize_phone("12345") is None
     assert normalize_phone("") is None
     assert normalize_phone(None) is None
+
+
+def test_opencc_table_covers_common_traditional_characters():
+    assert to_simplified("國發經濟優壇稅") == "国发经济优坛税"
+    assert to_simplified("國際論壇：會員專屬沙龍") == "国际论坛：会员专属沙龙"
+
+
+def test_traditional_title_shares_natural_key_and_all_keys_use_the_table():
+    day = date(2026, 12, 17)
+    assert normalize_title("國際論壇：國發經濟與優壇稅務") == "国际论坛国发经济与优坛税务"
+    assert natural_key("國際論壇：國發經濟與優壇稅務", day, time(9, 0)) == natural_key(
+        "国际论坛 国发经济与优坛税务", day, time(9, 0)
+    )
+    assert natural_key("國際論壇：國發經濟與優壇稅務", day, time(9, 0)) != natural_key(
+        "国际论坛 国发经济与优坛税务", day, time(10, 0)
+    )
+    assert normalize_name("陳 優 壇") == normalize_name("陈 优 坛") == "陈优坛"
+    assert normalize_company("國際論壇稅務有限公司") == "国际论坛税务"
+    assert (
+        match_key("陳優壇", "國際論壇稅務有限公司")
+        == match_key("陈优坛", "国际论坛税务有限公司")
+        == "陈优坛|国际论坛税务"
+    )

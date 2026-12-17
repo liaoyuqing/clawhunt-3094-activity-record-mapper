@@ -8,6 +8,8 @@
 - 批次来源类型：`source_type=event_record`
 - 运行前置：同组织下存在一份 `status=committed` 的会员名册批次（`member_roster_batch`）
 - 技术栈：Python 3.11+、SQLAlchemy 2.x、PostgreSQL 16、pytest
+- 依赖：SQLAlchemy 2.x、psycopg 3.x、alembic 1.x、pytest 8.x、`opencc-python-reimplemented==0.1.7`
+  （OpenCC 完整繁简字表随包本地转换，运行时不联网）；`contact`、`member_roster_batch` 是 S2-CRM 替身表，见「十三、对接点」
 
 ## 目录
 
@@ -17,9 +19,9 @@
 | `app/enums.py` | 形态/状态/来源/问题码/严重级别枚举与别名表 |
 | `app/timeparse.py` | 时间单元格解析（区间/中文口语/全天） |
 | `app/dates.py` | 活动日期解析 |
-| `app/text.py` | 全半角折叠、繁转简、标题/姓名/企业/手机规范化 |
+| `app/text.py` | 全半角折叠、OpenCC 繁转简（完整字表）、标题/姓名/企业/手机规范化 |
 | `app/mapper.py` | 导入主编排：识别、解析、匹配、合并、问题记录 |
-| `app/models.py` | `contact` / `member_roster_batch` / `import_batch` / `import_issue` / `event` / `event_attendance` |
+| `app/models.py` | `contact` / `member_roster_batch`（S2-CRM 替身表，见 §十三）/ `import_batch` / `import_issue` / `event` / `event_attendance` |
 | `app/schema.py` | schema 名校验与幂等创建（不含任何删除操作） |
 | `app/db.py` | 从环境变量建 Engine，可按 schema 固定 search_path |
 | `app/demo.py` | 虚构联系人 + 已提交名册的种子数据 |
@@ -123,6 +125,12 @@ python -m pytest tests -q -m "not db"
 casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙龍 AI 與產業升級」「会员专属沙龙 AI 与产业升级」
 视为同一场；开始时间不同则是两场。重复导入走更新，不新增行。
 
+繁转简使用 `opencc-python-reimplemented==0.1.7` 的 OpenCC `t2s` 完整字表（随包附
+`TSPhrases.txt` / `TSCharacters.txt` 本地字典，运行时纯本地、不联网），不再维护手写小字表。
+`to_simplified`、`normalize_title`、`normalize_name`、`normalize_company`、`match_key` 共用这套转换：
+「國際論壇：國發經濟與優壇稅務」与「国际论坛 国发经济与优坛税务」得到同一自然键（覆盖
+「國、發、經、濟、優、壇、稅」等常用繁体字）；标点/全半角/空白差异同样折叠，开始时间不同仍是两场。
+
 ## 五、参与人匹配
 
 1. 手机号：去分隔符与 `+86`/`0086` 前缀，必须是 `1[3-9]` 开头的 11 位手机号，命中 `contact.phone_normalized` 即 `match_method=phone`；
@@ -140,11 +148,24 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 
 ## 七、人数与明细
 
-- `event_level`：报名/签到人数即表内声明值，原样写入；无参与明细，因此只做同一行两个声明数的内部一致性校验：签到大于报名记 `COUNT_MISMATCH`（行级）。
-- `attendee_level`：**不取声明值**。报名人数 = 该场非取消状态行数（已签到+已报名+缺席，`cancelled` 不计），
-  签到人数 = 已签到条数；计算结果写回 `event.registered_count/attended_count`。
-  声明值与计算结果不一致时另记 `COUNT_MISMATCH`（批次级，`row_number` 为空），声明值只用于对比。
-- 声明值不是整数（如「三十」）→ `COUNT_INVALID` 警告，落 `NULL`。
+**人数口径与导入顺序无关：只要该场存在未软删除的 `event_attendance` 明细，报名/签到人数一律由明细推导；
+只有没有任何明细的纯场次活动才使用声明值。**
+
+- 明细推导：报名人数 = 该场非取消状态明细行数（已签到 + 已报名 + 缺席，`cancelled` 不计），
+  签到人数 = 已签到明细行数（`recompute_counts/recount`；软删除行不参与）。
+- `event_level`：逐行解析落库后，读取同一自然键场次已有的未删除明细。有明细时以明细推导值为准
+  （声明值不覆盖），并逐字段比对声明值与明细值：不一致记 `COUNT_MISMATCH`（行级，`row_number`
+  为该场次行号，`field` 为 `registered_count`/`attended_count`，`raw` 为「声明/明细」，
+  `message` 写明「已有参与人明细…以明细为准」）。同一行仍保留「声明签到 > 声明报名」的内部一致性校验
+  （行级 `COUNT_MISMATCH`）。**没有任何明细时保留声明值**（重复导入以最新非空声明值为准）。
+- `attendee_level`：全部行导入后按批次终态明细重算并写回 `event.registered_count/attended_count`；
+  声明值与明细结果不一致记 `COUNT_MISMATCH`（批次级，`row_number` 为空，`field` 同上，
+  `raw` 为「声明/明细」），声明值只用于对比。
+- 两种顺序收敛到同一业务结果：**先参与人后场次**——参与人批次按批次级告警并写明细值，随后的场次批次
+  再与已有明细比对（行级告警）且不覆盖；**先场次后参与人**——场次批次先保留声明值（无明细不告警），
+  参与人批次结束后改为明细值并给批次级告警。两个顺序的最终 `event` 人数与 `event_attendance` 明细相同
+  （`tests/test_count_order.py` 5 条库测试）；差异只在告警归属的批次及行级/批次级标记。
+- 声明值不是整数（如「三十」）→ `COUNT_INVALID` 警告，落 `NULL`；该场已有明细时落库人数仍取明细值。
 
 ## 八、问题代码
 
@@ -160,7 +181,7 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 | `COUNT_INVALID` | warning | 人数不是整数 | 落 `NULL` |
 | `STATUS_UNKNOWN` | warning | 参与状态无法识别 | 按「已报名」 |
 | `ATTENDEE_UNMATCHED` | warning | 手机与姓名+企业都未命中 | 访客导入，不建联系人 |
-| `COUNT_MISMATCH` | warning | 场次形态：签到>报名；参与人形态：声明人数≠去重明细 | 告警；参与人形态写回明细计算值，场次形态保留声明值 |
+| `COUNT_MISMATCH` | warning | 场次形态：同一行签到>报名（行级）；场次形态：声明值≠同场已有明细推导值（行级，`row_number` 为该行）；参与人形态：声明值≠批次终态去重明细（批次级，`row_number` 为空） | 告警；场次形态比对已有明细但不覆盖；有明细的场次人数一律由明细推导（两种顺序一致）；纯场次且无明细保留声明值 |
 
 错误行不阻断整批：批次仍 `committed`，问题写入 `import_issue`，`error_count/warning_count` 汇总。
 
@@ -185,7 +206,7 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 | AC3 未匹配转访客且联系人行数不变 | `mapper._match_contact` / `_import_attendee` | `tests/test_attendee.py`、`log-03`（contacts=24） |
 | AC4 同人同场合并并保留已签到 | `mapper._upsert_attendance` + 状态优先级 | `tests/test_merge.py`、`tests/test_expected.py` |
 
-离线复核（不连库，`pytest -m "not db"` 共 92 passed / 41 deselected）：
+离线复核（不连库，`pytest -m "not db"` 共 94 passed / 46 deselected）：
 
 | 验收 | 离线用例 | 条数 |
 | --- | --- | --- |
@@ -196,14 +217,16 @@ casefold，因此「会员专属沙龙：AI 与产业升级」「會員專屬沙
 
 AC3/AC4 的真实落库行为另由库测试复核：先
 `python scripts/setup_test_schema.py --schema <name> --create-only`，再
-`pytest -m db`（需 `DATABASE_URL` 与 `MAPPER_TEST_SCHEMA`）。
+`pytest -m db`（需 `DATABASE_URL` 与 `MAPPER_TEST_SCHEMA`）。`tests/test_count_order.py` 5 条库测试专测
+场次/参与人两种导入顺序：COUNT_MISMATCH 告警（行级 vs 批次级）、最终人数取明细推导值、明细行不被覆盖、
+无明细纯场次保留声明值、两种顺序最终业务状态一致。
 
 ## 十一、证据
 
 `docs/checks/`（由 `scripts/run_evidence.py` 与 `scripts/run_import.py --log` 生成）：
 
-- `log-01-pytest.txt`：`python -m pytest -q` 全量结果（133 passed：92 纯逻辑 + 41 库测试）；
-- `log-06-offline.txt`：`python -m pytest tests -q -m "not db"` 离线结果（92 passed, 41 deselected）；
+- `log-01-pytest.txt`：`python -m pytest -q` 全量结果（140 passed：94 纯逻辑 + 46 库测试）；
+- `log-06-offline.txt`：`python -m pytest tests -q -m "not db"` 离线结果（94 passed, 46 deselected）；
 - `log-02-event-level.txt`：场次样例 12 行 → 12 场；
 - `log-03-attendee-level.txt`：参与人样例 36 行 → 9 场 / 27 条，contacts=24；
 - `log-04-repeat.txt`：同一文件导入两次，第二次 `events_created=0`、`attendance_created=0`、`merged_rows=0`；
@@ -220,10 +243,55 @@ AC3/AC4 的真实落库行为另由库测试复核：先
 - 输入为 UTF-8 CSV（容忍 BOM），Excel 请先另存为 CSV；单文件、单组织；
 - 时区固定 `Asia/Shanghai`；跨国活动需要按场地时区扩展；
 - 「全天」固定 09:00-18:00（按工单），不按场地营业时间推导；
-- 场次级样例没有参与人明细，人数以声明值为准，不与明细对账；
+- 人数口径与导入顺序无关：只要同场存在未删除明细，人数一律按明细推导（非取消条数=报名、已签到条数=签到），场次形态的声明值只比对不覆盖；只有无明细的纯场次活动保留声明值；
+- 场次形态对已有明细的 `COUNT_MISMATCH` 是行级（`row_number`=该场次行，`message` 含「已有参与人明细…以明细为准」）；参与人形态的声明比对是批次级（`row_number` 为空）；两者均为 warning；
 - 访客身份仅由「姓名+企业」字符串确定，同名同企业视为同一访客；后续接入 CRM 时可用访客键回填 `contact_id`；
 - 批次失败（异常）时 runner 回滚业务事务，再用独立事务写 `failed` 批次与 `error_message`；
   业务层调用方需自行决定 commit/rollback，mapper 只 `flush`。
+
+## 十三、对接点（S2-CRM 替身表）
+
+本单依赖 S2-CRM 的 `contact` 与 `member_roster_batch` 两张表。`app/models.py:44-69` 的
+`MemberRosterBatch`、`Contact` 是先行开发的**接口桩/替身**（`Contact` 文档串写明 S2-CRM contact stub）；
+`migrations/versions/0001_initial.py:17-20` 的 `Base.metadata.create_all(...)` 当前会把这两张表和本单的
+`import_batch`、`import_issue`、`event`、`event_attendance` 一起创建（`setup_test_schema.py` 与测试用同一套）。
+它们不是本单的领域表，真实结构、DDL 与迁移归 S2-CRM 所有。
+
+### 映射器实际读取的字段（按 `app/mapper.py` 为准）
+
+| 替身表 | 映射器读取 / 过滤的列 | 说明 |
+| --- | --- | --- |
+| `member_roster_batch` | `id`、`org_id`、`status`、`deleted_at` | `_require_committed_roster` 做存在性查询：`org_id = 当前组织 AND status = 'committed' AND deleted_at IS NULL`，取 `id` LIMIT 1；不存在抛 `PreconditionError`（`ROSTER_BATCH_MISSING`，整批拒绝）。这是前置条件：导入前同组织必须已有一份 `status='committed'` 的会员名册批次。替身表上其余列（`source_type`、`row_count`、`committed_at`、`note` 及通用审计列）映射器不读取，只由样例种子/测试写入。 |
+| `contact` | **查询/过滤**：`org_id`、`phone_normalized`、`match_key`、`deleted_at`；**实体加载**：替身模型映射的全部列（`id`、`org_id`、`site_id`、`created_at`、`created_by`、`updated_at`、`deleted_at`、`full_name`、`phone_normalized`、`company_name`、`company_key`、`match_key`） | 手机分支：`org_id` + `phone_normalized` + `deleted_at IS NULL`；姓名+企业分支：`org_id` + `match_key` + `deleted_at IS NULL`。两个分支都是 `select(Contact)`（非延迟全列加载），真实表须能提供上述全部列或同步调整模型映射；命中后用 `contact.id` 生成 `person_key = c:{id}` 并写 `event_attendance.contact_id`。`deleted_at` 非空即软删除，不参与匹配。 |
+
+匹配谓词只使用上表「查询/过滤」列；`full_name`、`company_name`、`company_key` 的**值**不参与匹配
+（它们随 `select(Contact)` 实体查询一起加载，因为替身模型把它们声明为普通列；也在样例种子/测试中用于姓名、企业
+展示），`site_id` 与审计列同理随实体加载；`member_roster_batch` 只 `SELECT id`（外加 WHERE 中的四列）。
+映射器从不写 `contact`、`member_roster_batch`（未匹配只写访客明细，不新建联系人）。替身模型额外声明
+`(org_id, phone_normalized)`、`(org_id, match_key)` 两个唯一约束；真实 CRM 应保持同等去重，否则 `_match_contact`
+的 `scalar()` 只取查询到的第一行，结果取决于返回顺序。
+
+对接 S2-CRM 前需保证真实列语义一致：`phone_normalized` 存 `normalize_phone` 规范化后的 11 位手机号
+（去分隔符与 `+86/0086` 前缀）；`match_key` 存 `match_key(name, company)` 口径的
+「规范化姓名|规范化企业」（企业去「有限公司/股份有限公司/有限责任公司」后缀）；软删除用 `deleted_at IS NULL` 表达。
+
+### 对接后迁移、Alembic 版本与环境怎么处理
+
+1. **停止由本单创建真实 CRM 表。** `0001_initial` 的 `create_all` 只用于先行开发与测试桩；对接环境里
+   `contact`、`member_roster_batch` 由 S2-CRM 的真实迁移创建。上线前把本单 `0001_initial`（或对接基线分支）
+   改为只建本单 4 张表：给映射器自有模型（`import_batch`、`import_issue`、`event`、`event_attendance`）
+   单独的 metadata / 只传 `tables=[...]` 做 `create_all`，不再包含两张 CRM 表；测试/先行环境仍可单独准备桩表。
+2. **迁移顺序与同名冲突。** 对接库先执行 S2-CRM 迁移建好真实 `contact`、`member_roster_batch` 及其数据，再执行
+   本单只建 4 张自有表的迁移。不要让本单在 CRM schema 之外再建同名桩表：当前 `create_all(checkfirst=True)`
+   在 search_path 中已有同名表时会跳过 DDL，但若真实列名/类型与替身不同，ORM 查询会失败；若 search_path 不同，
+   则会多出一套同名影子桩表。已有先行环境若已被本单创建过桩表，不要用真实 CRM 迁移直接覆盖：由 DBA 换用干净
+   集成库/schema，或先把桩表迁到真实 CRM 结构再切流（本仓库不提供 DROP，清理交 DBA）。
+3. **Alembic 版本表与环境。** 本单 `migrations/env.py` 从 `DATABASE_URL` 取连接、要求 `MAPPER_TEST_SCHEMA`
+   作为 schema，并设置 `search_path=<schema>` 与 `version_table_schema=<schema>`。对接时把这两项指到部署库/schema，
+   但本单的 `alembic_version` 必须与 S2-CRM 的版本表分开（不同 schema，或给本单设独立的 version_table 名），
+   避免两套迁移的版本号互相跳过或覆盖。映射器的 `Contact`/`MemberRosterBatch` 查询最终要落到 S2-CRM 真实表：
+   同 schema 直接可见，或用 CRM 视图/同 search_path 暴露替身模型映射的全部列（含 `select(Contact)` 加载的列）；真实表在别的 schema 时在集成侧调整模型
+   table/schema 映射或建兼容视图。测试环境（桩表 + `MAPPER_TEST_SCHEMA`）保持现状即可离线/库测。
 
 ## 许可
 
